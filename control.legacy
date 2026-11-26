@@ -1,0 +1,15 @@
+Package: com.eolnmsuk.choysee
+Name: ChoySee
+Depends: firmware (>= 10.0), mobilesubstrate, com.opa334.altlist (>=1.0.4), preferenceloader
+Version: 2.0.7
+Architecture: iphoneos-arm
+Description: Advanced tweak configuration. EolnMsuk's fork of opa334's Choicy for Legacy Rootful on iOS 10.0 and later.
+Maintainer: EolnMsuk
+Author: EolnMsuk
+Conflicts: com.opa334.choicy
+Replaces: com.opa334.choicy
+Homepage: https://github.com/EolnMsuk/ChoySee/
+Icon: https://raw.githubusercontent.com/EolnMsuk/ChoySee/refs/heads/master/ChoicyPrefs/Resources/ChoicyIcon@3x.png
+Header: https://raw.githubusercontent.com/EolnMsuk/ChoySee/refs/heads/master/ChoicyPrefs/Resources/banner.png
+SileoDepiction: https://raw.githubusercontent.com/EolnMsuk/ChoySee/refs/heads/master/depiction.json
+Section: Tweaks

@@ -1,0 +1,58 @@
+{
+  "class": "DepictionTabView",
+  "minVersion": "0.4",
+  "headerImage": "https://raw.githubusercontent.com/EolnMsuk/ChoySee/refs/heads/master/ChoicyPrefs/Resources/banner1.png",
+  "tabs": [
+    {
+      "class": "DepictionStackView",
+      "tabname": "Details",
+      "views": [
+        {
+          "class": "DepictionMarkdownView",
+          "markdown": "ChoySee is a Choicy fork by EolnMsuk: it sorts configured apps / daemons to the top, adds optional icon shortcut settings and gray dots to apps with custom injection. See the changelog for all of the new features / differences."
+        },
+        {
+          "class": "DepictionScreenshotsView",
+          "itemSize": "{160, 346}",
+          "itemCornerRadius": 10,
+          "screenshots": [
+            {
+              "url": "https://raw.githubusercontent.com/EolnMsuk/ChoySee/refs/heads/master/ChoicyPrefs/Resources/1.PNG",
+              "accessibilityText": "ChoySee settings with global tweak configuration, process configuration, and Home Screen options."
+            },
+            {
+              "url": "https://raw.githubusercontent.com/EolnMsuk/ChoySee/refs/heads/master/ChoicyPrefs/Resources/2.PNG",
+              "accessibilityText": "ChoySee settings with Tweak Troubleshooting, Updates, and Reset Preferences."
+            },
+            {
+              "url": "https://raw.githubusercontent.com/EolnMsuk/ChoySee/refs/heads/master/ChoicyPrefs/Resources/3.PNG",
+              "accessibilityText": "Applications list showing configured apps and their tweak settings."
+            },
+            {
+              "url": "https://raw.githubusercontent.com/EolnMsuk/ChoySee/refs/heads/master/ChoicyPrefs/Resources/4.PNG",
+              "accessibilityText": "Daemons list showing tweaks disabled for WebKit GPU and custom settings for SpringBoard."
+            },
+            {
+              "url": "https://raw.githubusercontent.com/EolnMsuk/ChoySee/refs/heads/master/ChoicyPrefs/Resources/5.PNG",
+              "accessibilityText": "Home Screen shortcut menu with ChoySee for the selected app."
+            },
+            {
+              "url": "https://raw.githubusercontent.com/EolnMsuk/ChoySee/refs/heads/master/ChoicyPrefs/Resources/6.PNG",
+              "accessibilityText": "Home Screen with small grey dots marking apps that have custom tweak settings."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "DepictionStackView",
+      "tabname": "Changelog",
+      "views": [
+        {
+          "class": "DepictionMarkdownView",
+          "markdown": "# 2.0.7\n\n- Shortened the app icon shortcut name to **ChoySee**.\n- Updated the **\"ChoySee\" Option** label and description in **App Options** to match.\n\n# 2.0.6\n\n- Updated depiction.json / Sileo description of ChoySee.\n\n# 2.0.5\n\n- Refreshed banner image on the ChoySee package page in Sileo.\n\n# 2.0.4\n\nChoySee is a continuation of Choicy 1.5.4 with support for modern jailbreaks, new Home Screen shortcuts, and an updated Settings layout. Installing ChoySee over Choicy automatically keeps all of your existing app and tweak settings.\n\n### Compatibility & Installation\n\n* **Modern Jailbreaks (iOS 15+):** Added native **Roothide** support alongside **Rootless** and **Modern Rootful** builds.\n* **Older Devices (iOS 10–14):** Added a **Legacy Rootful** build (requires iOS 10+ on `armv7`/`arm64`, or iOS 12+ on `arm64e`), which also fixes tweak-loading issues on 32-bit devices.\n* **Requirements:** Requires a tweak loader (`mobilesubstrate`), AltList 1.0.4 or later, and PreferenceLoader.\n* **Sileo Listing:** Added an official Sileo package page featuring a header banner, swipeable screenshots, and full release notes.\n\n### Home Screen Features\n\n* **Quick Settings Shortcut:** Press and hold any app icon to open **ChoySee** directly for that app (enabled by default on iOS 15+; toggleable in **App Options**).\n* **Custom App Dots:** Added **Tag Custom Apps**, which places a small grey dot on the bottom-right corner of an app icon whenever that app or its extensions have custom rules or disabled tweaks (enabled by default on iOS 15+; toggleable in **App Options**).\n* **Launch Options:** **Launch Without Tweaks** is now off by default, and can be enabled alongside **Launch With Tweaks** inside **App Options**.\n\n### Tweak Settings & Organization\n\n* **Configured Sections:** Apps and background daemons with active rules now appear in a **Configured** section at the top of their respective lists. Apps will also move to **Configured** if one of their extensions (such as a VPN extension) has custom rules.\n* **Cleaner Tweak Lists:** Tweaks that are disabled globally are now hidden from individual app **Allow** and **Deny** lists unless you enable **Overwrite Global Tweak Configuration**.\n* **Automatic Refreshing:** App lists, status labels, and Home Screen dots update automatically whenever you change rules, reset settings, or install/remove apps. Saving rules on a fresh setup will automatically close the target app so changes apply on the next launch.\n* **Better Troubleshooting:** **Tweak Troubleshooting** now safely ignores ChoySee itself, and missing or corrupted rule files automatically fall back to safe defaults.\n\n### Settings Layout, Updates & Links\n\n* **In-App Update Checker:** Added an **Updates** button under **Settings → ChoySee → Other** to check for newer releases on GitHub.\n* **Refreshed Menu & Footer:** Aligned icons and labels in the **Other** section, updated the **Donate** menu (supporting Venmo and one-tap copy for eight crypto wallets), and added a footer displaying your installed ChoySee version, iOS version, and jailbreak type.\n* **Updated Links & Credits:** Added links to the ChoySee GitHub repository, EolnMsuk’s Reddit profile, and credits for both EolnMsuk and original Choicy developer opa334."
+        }
+      ]
+    }
+  ]
+}

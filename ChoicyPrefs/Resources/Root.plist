@@ -47,6 +47,8 @@
 			<string>APPLICATIONS</string>
 			<key>detail</key>
 			<string>CHPApplicationListSubcontrollerController</string>
+			<key>id</key>
+			<string>Applications</string>
 			<key>subcontrollerClass</key>
 			<string>CHPProcessConfigurationListController</string>
 			<key>sections</key>
@@ -93,7 +95,7 @@
 			<key>label</key>
 			<string>APP_OPTIONS</string>
 			<key>footerText</key>
-			<string>APP_OPTIONS_FOOTER</string>
+			<string>APP_OPTIONS_LAUNCH_AND_ICON_TAG_FOOTER</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -101,7 +103,33 @@
 			<key>PostNotification</key>
 			<string>com.opa334.choicyprefs/ReloadPrefs</string>
 			<key>default</key>
-			<true/>
+			<!-- CHPRootListController supplies the shared iOS-dependent default. -->
+			<false/>
+			<key>key</key>
+			<string>tagCustomAppsEnabled</string>
+			<key>label</key>
+			<string>TAG_CUSTOM_APPS</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>PostNotification</key>
+			<string>com.opa334.choicyprefs/ReloadPrefs</string>
+			<key>default</key>
+			<!-- CHPRootListController supplies the shared iOS-dependent default. -->
+			<false/>
+			<key>key</key>
+			<string>openInChoicyOptionEnabled</string>
+			<key>label</key>
+			<string>OPEN_IN_CHOICY_OPTION</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>PostNotification</key>
+			<string>com.opa334.choicyprefs/ReloadPrefs</string>
+			<key>default</key>
+			<false/>
 			<key>key</key>
 			<string>launchWithoutTweaksOptionEnabled</string>
 			<key>label</key>
@@ -145,41 +173,49 @@
 		</dict>
 		<dict>
 			<key>action</key>
-			<string>sourceLink</string>
+			<string>checkForUpdates</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>id</key>
+			<string>CheckUpdates</string>
+			<key>label</key>
+			<string>UPDATES</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>openGitHub</string>
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>icon</key>
 			<string>GitHub</string>
 			<key>label</key>
-			<string>SOURCE_CODE</string>
+			<string>GITHUB</string>
 		</dict>
 		<dict>
 			<key>action</key>
-			<string>openMastodon</string>
+			<string>openReddit</string>
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>icon</key>
-			<string>Mastodon</string>
+			<string>Reddit</string>
 			<key>label</key>
-			<string>FOLLOW_ME_ON_MASTODON</string>
+			<string>REDDIT</string>
 		</dict>
 		<dict>
 			<key>action</key>
-			<string>donationLink</string>
+			<string>presentDonationMenu</string>
 			<key>cell</key>
 			<string>PSButtonCell</string>
-			<key>icon</key>
+			<key>id</key>
 			<string>Donate</string>
 			<key>label</key>
-			<string>DONATE</string>
+			<string>DONATE_ROW</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSLinkListCell</string>
 			<key>icon</key>
 			<string>Credits</string>
-			<key>defaults</key>
-			<string>com.opa334.safariplusprefs</string>
 			<key>detail</key>
 			<string>CHPCreditsListController</string>
 			<key>label</key>
@@ -199,14 +235,8 @@
 			<key>cellClass</key>
 			<string>CHPDestructiveTableCell</string>
 		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>footerText</key>
-			<string>© 2019-2024 Lars Fröder (opa334)</string>
-		</dict>
 	</array>
 	<key>title</key>
-	<string>Choicy</string>
+	<string>ChoySee</string>
 </dict>
 </plist>
