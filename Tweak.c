@@ -451,70 +451,81 @@ __attribute__((constructor)) static void initializer(void)
 	if (gTweakInjectionDisabled || gAllowedTweaks || gDeniedTweaks || gGlobalDeniedTweaks) {
 		os_log_dbg("Initializing Choicy...");
 
-		void **dyld4Struct = litehook_find_dsc_symbol("/usr/lib/system/libdyld.dylib", "__ZN5dyld45gDyldE");
-		if (dyld4Struct) {
-			// iOS 15+
+		void **dyld4ApisStruct = litehook_find_dsc_symbol("/usr/lib/system/libdyld.dylib", "__ZN5dyld45gAPIsE");
+		if (dyld4ApisStruct) {
+			// iOS 18.4+
 			// dyld_dynamic_interpose is a stub, so apply the hooks by overwriting function pointers in gDyld
 			// This will catch *all* dlopen calls
 
-			dyld_hook_routine(*dyld4Struct, 14, (void *)&dyld_dlopen_hook, (void **)&dyld_dlopen_orig, 0xBF31);
-			dyld_hook_routine(*dyld4Struct, 97, (void *)&dyld_dlopen_from_hook, (void **)&dyld_dlopen_from_orig, 0xD48C);
+			dyld_hook_routine(*dyld4ApisStruct, 13, (void *)&dyld_dlopen_hook, (void **)&dyld_dlopen_orig, 0xBF31);
+			dyld_hook_routine(*dyld4ApisStruct, 92, (void *)&dyld_dlopen_from_hook, (void **)&dyld_dlopen_from_orig, 0xD48C);
 		}
 		else {
-			// iOS <=14
-			// gDyld does not exist yet, but dyld_dynamic_interpose still works, so use that
-			// This will only catch dlopen calls originating from the tweak loader
+			void **dyld4Struct = litehook_find_dsc_symbol("/usr/lib/system/libdyld.dylib", "__ZN5dyld45gDyldE");
+			if (dyld4Struct) {
+				// iOS 15-18.3.1
+				// dyld_dynamic_interpose is a stub, so apply the hooks by overwriting function pointers in gDyld
+				// This will catch *all* dlopen calls
 
-			void *libdyldHandle = dlopen("/usr/lib/system/libdyld.dylib", RTLD_NOW);
-			void *dlopen_from = dlsym(libdyldHandle, "dlopen_from");
-
-			dlopen_orig = dlopen;
-			if (dlopen_from) dlopen_from_orig = dlopen_from;
-
-			const char *tweakLoaderPath = NULL;
-			const struct mach_header *tweakLoaderHeader = find_tweak_loader_mach_header(&tweakLoaderPath);
-			if (tweakLoaderHeader) {
-				// On rootful / iOS <=14, there are multiple different special cases we need to take care of
-				// First: substitute-loader.dylib is heavily obfuscated and gets the dlopen pointer via dlsym before Choicy runs
-				// So in order to support substitute, we have to find the dlopen pointer in it's BSS section and replace it
-				if (!strcmp(tweakLoaderPath, "/usr/lib/substitute-loader.dylib")) {
-					void *pointersToReplace[] = {
-						dlopen,
-						dlopen_from,
-					};
-
-					void *replacementPointers[] = {
-						dlopen_hook,
-						dlopen_from_hook,
-					};
-
-					uint32_t pointerCount = sizeof(pointersToReplace) / sizeof(*pointersToReplace);
-					if (!dlopen_from) pointerCount--;
-					__unused int c = replace_bss_pointers(tweakLoaderHeader, pointersToReplace, replacementPointers, pointerCount);
-					os_log_dbg("Replaced %u dlopen/dlopen_from pointer(s) in bss section", c);
-
-					// Fall through, since older versions of substitute-loader still called dlopen normally and we don't know what we're dealing with
-				}
-#ifdef __arm64e__
-				// Second: dyld_dynamic_interpose seems to cause a nullptr deref in arm64e processes
-				// So, we have to use a litehook rebind instead
-				litehook_rebind_symbol((const mach_header_u *)tweakLoaderHeader, dlopen, dlopen_hook, NULL);
-				if (dlopen_from) {
-					litehook_rebind_symbol((const mach_header_u *)tweakLoaderHeader, dlopen_from, dlopen_from_hook, NULL);
-				}
-				return;
-#endif
-				// If not arm64e, we can just use dyld_dynamic_interpose, which (unlike litehook) supports armv7 aswell
-				static struct dyld_interpose_tuple interposes[2];
-				interposes[0] = (struct dyld_interpose_tuple){ .replacement = dlopen_hook, .replacee = dlopen };
-				if (dlopen_from) {
-					interposes[1] = (struct dyld_interpose_tuple){ .replacement = dlopen_from_hook, .replacee = dlopen_from };
-				}
-				dyld_dynamic_interpose(tweakLoaderHeader, interposes, dlopen_from ? 2 : 1);
-				os_log_dbg("Initialized %u interpose(s) in tweak loader", dlopen_from ? 2 : 1);
+				dyld_hook_routine(*dyld4Struct, 14, (void *)&dyld_dlopen_hook, (void **)&dyld_dlopen_orig, 0xBF31);
+				dyld_hook_routine(*dyld4Struct, 97, (void *)&dyld_dlopen_from_hook, (void **)&dyld_dlopen_from_orig, 0xD48C);
 			}
 			else {
-				os_log_dbg("Unable to find tweak loader");
+				// iOS <=14
+				// gDyld does not exist yet, but dyld_dynamic_interpose still works, so use that
+				// This will only catch dlopen calls originating from the tweak loader
+
+				void *libdyldHandle = dlopen("/usr/lib/system/libdyld.dylib", RTLD_NOW);
+				void *dlopen_from = dlsym(libdyldHandle, "dlopen_from");
+
+				dlopen_orig = dlopen;
+				if (dlopen_from) dlopen_from_orig = dlopen_from;
+
+				const char *tweakLoaderPath = NULL;
+				const struct mach_header *tweakLoaderHeader = find_tweak_loader_mach_header(&tweakLoaderPath);
+				if (tweakLoaderHeader) {
+					// On rootful / iOS <=14, there are multiple different special cases we need to take care of
+					// First: substitute-loader.dylib is heavily obfuscated and gets the dlopen pointer via dlsym before Choicy runs
+					// So in order to support substitute, we have to find the dlopen pointer in it's BSS section and replace it
+					if (!strcmp(tweakLoaderPath, "/usr/lib/substitute-loader.dylib")) {
+						void *pointersToReplace[] = {
+							dlopen,
+							dlopen_from,
+						};
+
+						void *replacementPointers[] = {
+							dlopen_hook,
+							dlopen_from_hook,
+						};
+
+						uint32_t pointerCount = sizeof(pointersToReplace) / sizeof(*pointersToReplace);
+						if (!dlopen_from) pointerCount--;
+						__unused int c = replace_bss_pointers(tweakLoaderHeader, pointersToReplace, replacementPointers, pointerCount);
+						os_log_dbg("Replaced %u dlopen/dlopen_from pointer(s) in bss section", c);
+
+						// Fall through, since older versions of substitute-loader still called dlopen normally and we don't know what we're dealing with
+					}
+	#ifdef __arm64e__
+					// Second: dyld_dynamic_interpose seems to cause a nullptr deref in arm64e processes
+					// So, we have to use a litehook rebind instead
+					litehook_rebind_symbol((const mach_header_u *)tweakLoaderHeader, dlopen, dlopen_hook, NULL);
+					if (dlopen_from) {
+						litehook_rebind_symbol((const mach_header_u *)tweakLoaderHeader, dlopen_from, dlopen_from_hook, NULL);
+					}
+					return;
+	#endif
+					// If not arm64e, we can just use dyld_dynamic_interpose, which (unlike litehook) supports armv7 aswell
+					static struct dyld_interpose_tuple interposes[2];
+					interposes[0] = (struct dyld_interpose_tuple){ .replacement = dlopen_hook, .replacee = dlopen };
+					if (dlopen_from) {
+						interposes[1] = (struct dyld_interpose_tuple){ .replacement = dlopen_from_hook, .replacee = dlopen_from };
+					}
+					dyld_dynamic_interpose(tweakLoaderHeader, interposes, dlopen_from ? 2 : 1);
+					os_log_dbg("Initialized %u interpose(s) in tweak loader", dlopen_from ? 2 : 1);
+				}
+				else {
+					os_log_dbg("Unable to find tweak loader");
+				}
 			}
 		}
 	}
