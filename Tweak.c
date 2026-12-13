@@ -223,7 +223,6 @@ void load_process_info(void)
 			if (gGlobalDeniedTweaks) {
 				log_string_list("Loaded globally denied tweaks", gGlobalDeniedTweaks);
 			}
-			
 
 			// If neither the allow nor the deny list has been overwritten from the environment, load them from preferences
 			if (!gDeniedTweaks && !gAllowedTweaks && processPreferencesDict) {
