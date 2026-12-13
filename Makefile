@@ -8,8 +8,8 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = Choicy
 
-Choicy_FILES = Tweak.c Tweak.s nextstep_plist.c $(wildcard external/litehook/src/*.c)
-Choicy_CFLAGS = -DTHEOS_LEAN_AND_MEAN -I./external/litehook/src -I./external/litehook/external/include
+Choicy_FILES = Tweak.c Tweak.s Util.c $(wildcard external/litehook/src/*.c) external/plist_parser/src/plist.c
+Choicy_CFLAGS = -DTHEOS_LEAN_AND_MEAN -I./external/litehook/src -I./external/litehook/external/include -Iexternal/plist_parser/include
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 SUBPROJECTS += ChoicyPrefs

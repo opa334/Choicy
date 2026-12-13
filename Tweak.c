@@ -22,7 +22,6 @@
 #include <stdlib.h>
 #include <mach-o/dyld.h>
 #include <sys/stat.h>
-#include <xpc/xpc.h>
 #include <libgen.h>
 #include <os/log.h>
 #include <dlfcn.h>
@@ -32,7 +31,7 @@
 #include <ptrauth.h>
 #include <litehook.h>
 #include "dyld_interpose.h"
-#include "nextstep_plist.h"
+#include "Util.h"
 
 void *(*dlopen_orig)(const char*, int);
 void *dlopen_hook(const char *path, int mode);
@@ -41,10 +40,7 @@ void *(*dyld_dlopen_orig)(const void *, const char*, int);
 void *dyld_dlopen_hook(const void *dyld, const char *path, int mode);
 
 bool gShouldLog = true;
-#define os_log_dbg(args ...) if (gShouldLog) os_log_with_type(OS_LOG_DEFAULT, OS_LOG_TYPE_DEBUG, args)
-#define os_log_err(args ...) if (gShouldLog) os_log_with_type(OS_LOG_DEFAULT, OS_LOG_TYPE_ERROR, args)
 
-extern xpc_object_t xpc_create_from_plist(const void *buf, size_t len);
 #define kEnvDeniedTweaksOverride "CHOICY_DENIED_TWEAKS_OVERRIDE"
 #define kEnvAllowedTweaksOverride "CHOICY_ALLOWED_TWEAKS_OVERRIDE"
 #define kEnvOverwriteGlobalConfigurationOverride "CHOICY_OVERWRITE_GLOBAL_TWEAK_CONFIGURATION_OVERRIDE"
@@ -72,153 +68,49 @@ char *gBundleIdentifier = NULL;
 int gProcessType = 0;
 
 bool gTweakInjectionDisabled = false;
-xpc_object_t gAllowedTweaks = NULL;
-xpc_object_t gDeniedTweaks = NULL;
-xpc_object_t gGlobalDeniedTweaks = NULL;
 
-bool string_has_prefix(const char *str, const char* prefix)
+string_list_t *gAllowedTweaks = NULL;
+string_list_t *gDeniedTweaks = NULL;
+string_list_t *gGlobalDeniedTweaks = NULL;
+
+void parse_allow_deny_list(const char *listStr, string_list_t **listOut)
 {
-	if (!str || !prefix) {
-		return false;
-	}
+	if (!listStr || !listOut) return;
 
-	size_t str_len = strlen(str);
-	size_t prefix_len = strlen(prefix);
+	string_list_t *list = string_list_create();
+	if (!list) return;
 
-	if (str_len < prefix_len) {
-		return false;
-	}
-
-	return !strncmp(str, prefix, prefix_len);
-}
-
-bool string_has_suffix(const char* str, const char* suffix)
-{
-	if (!str || !suffix) {
-		return false;
-	}
-
-	size_t str_len = strlen(str);
-	size_t suffix_len = strlen(suffix);
-
-	if (str_len < suffix_len) {
-		return false;
-	}
-
-	return !strcmp(str + str_len - suffix_len, suffix);
-}
-
-char *path_copy_basename(const char *path)
-{
-	char pathdup[strlen(path) + 1];
-	strcpy(pathdup, path);
-	return strdup(basename(pathdup));
-}
-
-char *path_copy_dirname(const char *path)
-{
-	char pathdup[strlen(path) + 1];
-	strcpy(pathdup, path);
-	return strdup(dirname(pathdup));
-}
-
-xpc_object_t xpc_object_from_plist(const char *path)
-{
-	int fd = open(path, O_RDONLY);
-    if (fd < 0) return NULL;
-
-    struct stat st = {0};
-    if (fstat(fd, &st) != 0 || st.st_size == 0) {
-        close(fd);
-        return NULL;
-    }
-
-    void *data = mmap(NULL, st.st_size, PROT_READ, MAP_FILE | MAP_PRIVATE, fd, 0);
-    close(fd);
-    if (data == MAP_FAILED) return NULL;
-
-    xpc_object_t plist = xpc_create_from_plist(data, st.st_size);
-    if (plist == NULL) {
-        char *plist_str = (char *)data;
-        if (strnstr(plist_str, "bplist", st.st_size) ||
-            strnstr(plist_str, "?xml", st.st_size) ||
-            strnstr(plist_str, "!DOCTYPE plist", st.st_size)) {
-            munmap(data, st.st_size);
-            return NULL;
-        }
-
-        for (int i = 0; i < st.st_size; i++) {
-            if (plist_str[i] < 0 || plist_str[i] > 127) {
-                munmap(data, st.st_size);
-                return NULL;
-            }
-        }
-
-        nextstep_plist_t nextstep_plist = {0};
-        nextstep_plist.index = 0;
-        nextstep_plist.size = st.st_size;
-        nextstep_plist.data = plist_str;
-        plist = nxp_parse_object(&nextstep_plist);
-    }
-
-    munmap(data, st.st_size);
-    return plist;
-}
-
-bool xpc_array_contains_string(xpc_object_t xArr, const char *string)
-{
-	if (!xArr) return false;
-
-	__block bool found = false;
-	xpc_array_apply(xArr, ^bool(size_t index, xpc_object_t value){
-		if (xpc_get_type(value) == XPC_TYPE_STRING) {
-			const char *thisString = xpc_string_get_string_ptr(value);
-			if (!strcmp(thisString, string)) {
-				found = true;
-				return false;
-			}
-		}
-		return true;
-	});
-	return found;
-}
-
-void parse_allow_deny_list(const char *listStr, xpc_object_t *arrOut)
-{
-	if (!listStr || !arrOut) return;
-
-	xpc_object_t xArr = xpc_array_create(NULL, 0);
 	char *listStrCopy = strdup(listStr);
 	char *curString = strtok(listStrCopy, ":");
 	while (curString != NULL) {
-		xpc_array_set_string(xArr, XPC_ARRAY_APPEND, curString);
+		if (string_list_append(list, curString) != 0) break;
 		curString = strtok(NULL, ":");
 	}
 	free(listStrCopy);
 
-	*arrOut = xArr;
+	*listOut = list;
 }
 
-void load_global_preferences(xpc_object_t preferencesXdict, xpc_object_t processPreferencesXdict)
+void load_global_preferences(plist_object_t *preferencesDict, plist_object_t *processPreferencesDict)
 {
 	bool overwriteGlobalConfig = false;
 	char *overwriteEnvConfigStr = getenv(kEnvOverwriteGlobalConfigurationOverride);
 	if (overwriteEnvConfigStr) {
 		overwriteGlobalConfig = !strcmp(overwriteEnvConfigStr, "1");
 	}
-	else if (processPreferencesXdict && xpc_get_type(processPreferencesXdict) == XPC_TYPE_DICTIONARY) {
-		overwriteGlobalConfig = xpc_dictionary_get_bool(processPreferencesXdict, kChoicyProcessPrefsKeyOverwriteGlobalTweakConfiguration);
+	else if (processPreferencesDict) {
+		overwriteGlobalConfig = plist_dict_get_bool(processPreferencesDict, kChoicyProcessPrefsKeyOverwriteGlobalTweakConfiguration);
 	}
 
 	if (!overwriteGlobalConfig) {
-		xpc_object_t globalDeniedTweaks = xpc_dictionary_get_value(preferencesXdict, kChoicyPrefsKeyGlobalDeniedTweaks);
-		if (globalDeniedTweaks && xpc_get_type(globalDeniedTweaks) == XPC_TYPE_ARRAY) {
-			gGlobalDeniedTweaks = xpc_retain(globalDeniedTweaks);
+		plist_object_t *globalDeniedTweaksArr = plist_dict_get_array(preferencesDict, kChoicyPrefsKeyGlobalDeniedTweaks);
+		if (globalDeniedTweaksArr && plist_object_is_array(globalDeniedTweaksArr)) {
+			gGlobalDeniedTweaks = string_list_create_from_plist_array(globalDeniedTweaksArr);
 		}
 	}
 }
 
-void load_process_preferences(xpc_object_t preferencesXdict, xpc_object_t processPreferencesXdict)
+void load_process_preferences(plist_object_t *preferencesDict, plist_object_t *processPreferencesDict)
 {
 	// There are two possible cases how we can get here with kChoicyProcessPrefsKeyTweakInjectionDisabled=true in the plist
 	// (Since normally that option will also prevent this dylib from injecting, meaning our code would not execute in the first place)
@@ -229,27 +121,29 @@ void load_process_preferences(xpc_object_t preferencesXdict, xpc_object_t proces
 		gTweakInjectionDisabled = false;
 	}
 	else {
-		gTweakInjectionDisabled = xpc_dictionary_get_bool(processPreferencesXdict, kChoicyProcessPrefsKeyTweakInjectionDisabled);
+		gTweakInjectionDisabled = plist_dict_get_bool(processPreferencesDict, kChoicyProcessPrefsKeyTweakInjectionDisabled);
 	}
 
-	bool customTweakConfigurationEnabled = xpc_dictionary_get_bool(processPreferencesXdict, kChoicyProcessPrefsKeyCustomTweakConfigurationEnabled);
+	bool customTweakConfigurationEnabled = plist_dict_get_bool(processPreferencesDict, kChoicyProcessPrefsKeyCustomTweakConfigurationEnabled);
+	os_log_dbg("Process preferences: tweakInjectionDisabled=%d, customTweakConfigurationEnabled=%d", gTweakInjectionDisabled, customTweakConfigurationEnabled);
 	if (customTweakConfigurationEnabled) {
-		int allowDenyMode = 1;
-		xpc_object_t allowDenyModeVal = xpc_dictionary_get_value(processPreferencesXdict, kChoicyProcessPrefsKeyAllowDenyMode);
-		if (allowDenyModeVal && xpc_get_type(allowDenyModeVal) == XPC_TYPE_INT64) {
-			allowDenyMode = xpc_int64_get_value(allowDenyModeVal);
+		int64_t allowDenyMode = 1;
+
+		plist_object_t *allowDenyModeVal = plist_dict_get(processPreferencesDict, kChoicyProcessPrefsKeyAllowDenyMode);
+		if (allowDenyModeVal && plist_object_is_number(allowDenyModeVal)) {
+			allowDenyMode = plist_number_get_value_i64(allowDenyModeVal);
 		}
 
 		if (allowDenyMode == 2) { // DENY
-			xpc_object_t deniedTweaks = xpc_dictionary_get_value(processPreferencesXdict, kChoicyProcessPrefsKeyDeniedTweaks);
-			if (deniedTweaks && xpc_get_type(deniedTweaks) == XPC_TYPE_ARRAY) {
-				gDeniedTweaks = xpc_retain(deniedTweaks);
+			plist_object_t *deniedTweaksArr = plist_dict_get_array(processPreferencesDict, kChoicyProcessPrefsKeyDeniedTweaks);
+			if (deniedTweaksArr) {
+				gDeniedTweaks = string_list_create_from_plist_array(deniedTweaksArr);
 			}
 		}
 		else if (allowDenyMode == 1) { // ALLOW
-			xpc_object_t allowedTweaks = xpc_dictionary_get_value(processPreferencesXdict, kChoicyProcessPrefsKeyAllowedTweaks);
-			if (allowedTweaks && xpc_get_type(allowedTweaks) == XPC_TYPE_ARRAY) {
-				gAllowedTweaks = xpc_retain(allowedTweaks);
+			plist_object_t *allowedTweaksArr = plist_dict_get_array(processPreferencesDict, kChoicyProcessPrefsKeyAllowedTweaks);
+			if (allowedTweaksArr) {
+				gAllowedTweaks = string_list_create_from_plist_array(allowedTweaksArr);
 			}
 		}
 	}
@@ -281,91 +175,68 @@ void load_process_info(void)
 	strlcat(infoPlistPath, "/Info.plist", infoPlistPathSize);
 	free(executableDir);
 	if ((gProcessType == PROCESS_TYPE_APP || gProcessType == PROCESS_TYPE_PLUGIN) && access(infoPlistPath, R_OK) == 0) {
-		xpc_object_t infoXdict = xpc_object_from_plist(infoPlistPath);
-		if (infoXdict && xpc_get_type(infoXdict) == XPC_TYPE_DICTIONARY) {
-			const char *bundleIdentifier = xpc_dictionary_get_string(infoXdict, "CFBundleIdentifier");
+		plist_object_t *infoDict = plist_open(infoPlistPath, NULL, 0);
+		if (plist_object_is_dict(infoDict)) {
+			char *bundleIdentifier = plist_copy_string(plist_dict_get(infoDict, "CFBundleIdentifier"));
 			if (bundleIdentifier) {
-				gBundleIdentifier = strdup(bundleIdentifier);
+				gBundleIdentifier = bundleIdentifier;
 				os_log_dbg("Identified bundle identifier: %{PUBLIC}s", gBundleIdentifier);
 			}
-			xpc_release(infoXdict);
 		}
+		plist_close(infoDict);
 	}
 
 	// Load overwrites from environment
 	parse_allow_deny_list(getenv(kEnvDeniedTweaksOverride), &gDeniedTweaks);
-	parse_allow_deny_list(getenv(kEnvAllowedTweaksOverride), &gAllowedTweaks);
-
-	if (gDeniedTweaks && gShouldLog && os_log_debug_enabled(OS_LOG_DEFAULT)) {
-		char *gDeniedTweaksDesc = xpc_copy_description(gDeniedTweaks);
-		os_log_dbg("Loaded denied tweaks from environment: %{PUBLIC}s", gDeniedTweaksDesc ?: "<none>");
-		if (gDeniedTweaksDesc) free(gDeniedTweaksDesc);
+	if (gDeniedTweaks) {
+		log_string_list("Loaded denied tweaks from environment", gDeniedTweaks);
 	}
-	if (gAllowedTweaks && gShouldLog && os_log_debug_enabled(OS_LOG_DEFAULT)) {
-		char *gAllowedTweaksDesc = xpc_copy_description(gAllowedTweaks);
-		os_log_dbg("Loaded allowed tweaks from environment: %{PUBLIC}s", gAllowedTweaksDesc ?: "<none>");
-		if (gAllowedTweaksDesc) free(gAllowedTweaksDesc);
+	parse_allow_deny_list(getenv(kEnvAllowedTweaksOverride), &gAllowedTweaks);
+	if (gAllowedTweaks) {
+		log_string_list("Loaded allowed tweaks from environment", gAllowedTweaks);
 	}
 
 	// Load preferences
-	xpc_object_t preferencesXdict = xpc_object_from_plist(kChoicyPrefsPlistPath);
-	if (preferencesXdict) {
-		if (xpc_get_type(preferencesXdict) == XPC_TYPE_DICTIONARY) {
-			xpc_object_t processPreferencesXdict = NULL;
+	plist_object_t *preferencesDict = plist_open(kChoicyPrefsPlistPath, NULL, 0);
+	if (preferencesDict) {
+		if (plist_object_is_dict(preferencesDict)) {
+			plist_object_t *processPreferencesDict = NULL;
 
 			if (gBundleIdentifier) {
-				xpc_object_t appPreferencesXdict = xpc_dictionary_get_value(preferencesXdict, kChoicyPrefsKeyAppSettings);
-				if (appPreferencesXdict && xpc_get_type(appPreferencesXdict) == XPC_TYPE_DICTIONARY) {
-					xpc_object_t thisAppXdict = xpc_dictionary_get_value(appPreferencesXdict, gBundleIdentifier);
-					if (thisAppXdict && xpc_get_type(thisAppXdict) == XPC_TYPE_DICTIONARY) {
-						processPreferencesXdict = thisAppXdict;
-					}
+				plist_object_t *appPreferencesDict = plist_dict_get_dict(preferencesDict, kChoicyPrefsKeyAppSettings);
+				if (appPreferencesDict && plist_object_is_dict(appPreferencesDict)) {
+					processPreferencesDict = plist_dict_get_dict(appPreferencesDict, gBundleIdentifier);
 				}
 			}
 			else {
-				xpc_object_t daemonPreferencesXdict = xpc_dictionary_get_value(preferencesXdict, kChoicyPrefsKeyDaemonSettings);
-				if (daemonPreferencesXdict && xpc_get_type(daemonPreferencesXdict) == XPC_TYPE_DICTIONARY) {
+				plist_object_t *daemonPreferencesDict = plist_dict_get_dict(preferencesDict, kChoicyPrefsKeyDaemonSettings);
+				if (daemonPreferencesDict && plist_object_is_dict(daemonPreferencesDict)) {
 					const char *executableName = strrchr(gExecutablePath, '/');
 					if (executableName) {
-						xpc_object_t thisDaemonXdict = xpc_dictionary_get_value(daemonPreferencesXdict, &executableName[1]);
-						if (thisDaemonXdict && xpc_get_type(thisDaemonXdict) == XPC_TYPE_DICTIONARY) {
-							processPreferencesXdict = thisDaemonXdict;
-						}
+						processPreferencesDict = plist_dict_get_dict(daemonPreferencesDict, (char *)&executableName[1]);
 					}
 				}
 			}
 
-			if (processPreferencesXdict && gShouldLog && os_log_debug_enabled(OS_LOG_DEFAULT)) {
-				char *processPreferencesXdictDesc = xpc_copy_description(processPreferencesXdict);
-				os_log_dbg("Loaded process preferences: %{PUBLIC}s", processPreferencesXdictDesc ?: "<none>");
-				if (processPreferencesXdictDesc) free(processPreferencesXdictDesc);
-			}
-
 			// Load global preferences
-			load_global_preferences(preferencesXdict, processPreferencesXdict);
-			if (gGlobalDeniedTweaks && gShouldLog && os_log_debug_enabled(OS_LOG_DEFAULT)) {
-				char *gGlobalDeniedTweaksDesc = xpc_copy_description(gGlobalDeniedTweaks);
-				os_log_dbg("Loaded globally denied tweaks: %{PUBLIC}s", gGlobalDeniedTweaksDesc ?: "<none>");
-				if (gGlobalDeniedTweaksDesc) free(gGlobalDeniedTweaksDesc);
+			load_global_preferences(preferencesDict, processPreferencesDict);
+			if (gGlobalDeniedTweaks) {
+				log_string_list("Loaded globally denied tweaks", gGlobalDeniedTweaks);
 			}
+			
 
 			// If neither the allow nor the deny list has been overwritten from the environment, load them from preferences
-			if (!gDeniedTweaks && !gAllowedTweaks && processPreferencesXdict) {
-				load_process_preferences(preferencesXdict, processPreferencesXdict);
-
-				if (gDeniedTweaks && os_log_debug_enabled(OS_LOG_DEFAULT)) {
-					char *gDeniedTweaksDesc = xpc_copy_description(gDeniedTweaks);
-					os_log_dbg("Loaded denied tweaks from process preferences: %{PUBLIC}s", gDeniedTweaksDesc ?: "<none>");
-					if (gDeniedTweaksDesc) free(gDeniedTweaksDesc);
+			if (!gDeniedTweaks && !gAllowedTweaks && processPreferencesDict) {
+				load_process_preferences(preferencesDict, processPreferencesDict);
+				if (gDeniedTweaks) {
+					log_string_list("Loaded denied tweaks from process preferences", gDeniedTweaks);
 				}
-				if (gAllowedTweaks && os_log_debug_enabled(OS_LOG_DEFAULT)) {
-					char *gAllowedTweaksDesc = xpc_copy_description(gAllowedTweaks);
-					os_log_dbg("Loaded allowed tweaks from process preferences: %{PUBLIC}s", gAllowedTweaksDesc ?: "<none>");
-					if (gAllowedTweaksDesc) free(gAllowedTweaksDesc);
+				if (gAllowedTweaks) {
+					log_string_list("Loaded allowed tweaks from process preferences", gAllowedTweaks);
 				}
 			}
 		}
-		xpc_release(preferencesXdict);
+		plist_close(preferencesDict);
 	}
 	else if (gShouldLog) {
 		os_log_err("Choicy failed to load preferences");
@@ -376,7 +247,7 @@ bool dylib_is_tweak(const char *dylibPath)
 {
 	if (!dylibPath) return false;
 
-	__block bool isTweak = false;
+	bool isTweak = false;
 	if (strstr(dylibPath, "/TweakInject/") || strstr(dylibPath, "/MobileSubstrate/DynamicLibraries/")) {
 		size_t dylibPathLength = strlen(dylibPath)+1;
 		char plistPath[dylibPathLength];
@@ -384,21 +255,21 @@ bool dylib_is_tweak(const char *dylibPath)
 		strlcpy(&plistPath[dylibPathLength - 6], "plist", 6);
 
 		if (access(plistPath, R_OK) == 0) {
-			xpc_object_t tweakPlist = xpc_object_from_plist(plistPath);
+			plist_object_t *tweakPlist = plist_open(plistPath, NULL, 0);
 			if (tweakPlist) {
-				xpc_object_t filterXdict = xpc_dictionary_get_value(tweakPlist, "Filter");
-				if (filterXdict && xpc_get_type(filterXdict) == XPC_TYPE_DICTIONARY) {
-					xpc_dictionary_apply(filterXdict, ^bool(const char *key, xpc_object_t value) {
-						if (value && xpc_get_type(value) == XPC_TYPE_ARRAY) {
-							if (xpc_array_get_count(value) > 0) {
+				plist_object_t *filterDict = plist_dict_get_dict(tweakPlist, "Filter");
+				if (filterDict && plist_object_is_dict(filterDict)) {
+					for (uint16_t i = 0; i < plist_dict_get_count(filterDict); i++) {
+						plist_object_t *value = plist_dict_get_value_at_idx(filterDict, i);
+						if (plist_object_is_array(value)) {
+							if (plist_array_get_count(value) > 0) {
 								isTweak = true;
-								return false;
+								break;
 							}
 						}
-						return true;
-					});
+					}
 				}
-				xpc_release(tweakPlist);
+				plist_close(tweakPlist);
 			}
 		}
 	}
@@ -442,9 +313,9 @@ bool should_load_dylib(const char *dylibPath)
 			return false;
 		}
 
-		bool tweakIsAllowed = xpc_array_contains_string(gAllowedTweaks, dylibName);
-		bool tweakIsDenied = xpc_array_contains_string(gDeniedTweaks, dylibName);
-		bool tweakIsGloballyDenied = xpc_array_contains_string(gGlobalDeniedTweaks, dylibName);
+		bool tweakIsAllowed = string_list_contains(gAllowedTweaks, dylibName);
+		bool tweakIsDenied = string_list_contains(gDeniedTweaks, dylibName);
+		bool tweakIsGloballyDenied = string_list_contains(gGlobalDeniedTweaks, dylibName);
 
 		if (tweakIsGloballyDenied) {
 			os_log_dbg("%{public}s.dylib ❌ (disabled in global tweak configuration)", dylibName);
