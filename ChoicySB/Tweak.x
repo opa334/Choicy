@@ -77,11 +77,19 @@ BOOL choicy_shouldDisableTweakInjectionForApplication(NSString *applicationID)
 
 NSDictionary *choicy_applyEnvironmentChanges(NSDictionary *originalEnvironment, NSString *bundleIdentifier)
 {
-	if (originalEnvironment[@"_MSSafeMode"] || originalEnvironment[@"_SafeMode"]) {
+	NSNumber *origMSSafeModeNum = originalEnvironment[@"_MSSafeMode"];
+	NSNumber *origSafeModeNum   = originalEnvironment[@"_SafeMode"];
+	NSNumber *origSBEnabledNum  = originalEnvironment[@"_ChoicyInjectionEnabledFromSpringBoard"];
+
+	BOOL origMSSafeMode = origMSSafeModeNum ? origMSSafeModeNum.boolValue : NO;
+	BOOL origSafeMode   = origSafeModeNum   ? origSafeModeNum.boolValue   : NO;
+	BOOL origSBEnabled  = origSBEnabledNum  ? origSBEnabledNum.boolValue  : NO;
+
+	if (origMSSafeMode || origSafeMode) {
 		// "Launch without tweaks" pressed on SpringBoard
 		return originalEnvironment;
 	}
-	else if (originalEnvironment[@"_ChoicyInjectionEnabledFromSpringBoard"]) {
+	else if (origSBEnabled) {
 		// "Launch with tweaks" pressed on SpringBoard
 		return originalEnvironment;
 	}
