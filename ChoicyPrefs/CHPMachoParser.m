@@ -105,6 +105,9 @@ MachO *choicy_fat_find_preferred_slice(Fat *fat)
 		struct dyld_all_image_infos *allImageInfos = (void *)dyldInfo.all_image_info_addr;
 
 		_sharedCache = dsc_init_from_path_premapped(litehook_locate_dsc(), allImageInfos->sharedCacheSlide);
+		if (!_sharedCache) {
+			NSLog(@"WARNING: Failed initializing shared cache, dependencies will be inaccurate.");
+		}
 	}
 	return self;
 }
@@ -121,6 +124,7 @@ MachO *choicy_fat_find_preferred_slice(Fat *fat)
 		NSString *(^resolveLoaderExecutablePaths)(NSString *) = ^NSString *(NSString *candidatePath) {
 			if (!candidatePath) return nil;
 			if ([[NSFileManager defaultManager] fileExistsAtPath:candidatePath]) return candidatePath;
+			if (!_sharedCache) return candidatePath;
 			if (dsc_lookup_macho_by_path(_sharedCache, candidatePath.fileSystemRepresentation, NULL)) return candidatePath;
 			if ([candidatePath hasPrefix:@"@loader_path"] && loaderPath) {
 				NSString *loaderCandidatePath = [candidatePath stringByReplacingOccurrencesOfString:@"@loader_path" withString:loaderPath];
@@ -138,7 +142,10 @@ MachO *choicy_fat_find_preferred_slice(Fat *fat)
 				if (!binaryPath) return nil;
 				__block NSString *rpathResolvedPath = nil;
 				Fat *fat = NULL;
-				MachO *macho = dsc_lookup_macho_by_path(_sharedCache, binaryPath.fileSystemRepresentation, NULL);
+				MachO *macho = NULL;
+				if (_sharedCache) {
+					macho = dsc_lookup_macho_by_path(_sharedCache, binaryPath.fileSystemRepresentation, NULL);
+				}
 				if (!macho) {
 					fat = fat_init_from_path(binaryPath.fileSystemRepresentation);
 					if (fat) {
