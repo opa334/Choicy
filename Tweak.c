@@ -378,7 +378,7 @@ bool dylib_is_tweak(const char *dylibPath)
 
 	__block bool isTweak = false;
 	if (strstr(dylibPath, "/TweakInject/") || strstr(dylibPath, "/MobileSubstrate/DynamicLibraries/")) {
-		char dylibPathLength = strlen(dylibPath)+1;
+		size_t dylibPathLength = strlen(dylibPath)+1;
 		char plistPath[dylibPathLength];
 		strcpy(plistPath, dylibPath);
 		strlcpy(&plistPath[dylibPathLength - 6], "plist", 6);
