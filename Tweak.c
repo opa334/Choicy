@@ -292,7 +292,7 @@ bool should_load_dylib(const char *dylibPath)
 
 	if (dylib_is_tweak(dylibPath)) {
 		// dylibs crucial for Choicy itself to work
-		if (gProcessType == PROCESS_TYPE_APP) {
+		if (gProcessType == PROCESS_TYPE_APP && gBundleIdentifier) {
 			if (!strcmp(gBundleIdentifier, kPreferencesBundleID)) {
 				if (!strcmp(dylibName, "PreferenceLoader") || !strcmp(dylibName, "preferred")) {
 					os_log_dbg("%{public}s.dylib ✅ (crucial)", dylibName);
